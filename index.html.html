@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Geometri Tahtası - Dörtgenler Hiyerarşisi (Mobil Uyumlu)</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a472a, #0e2a1a);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+            padding: 12px;
+            margin: 0;
+            touch-action: pan-x pan-y; /* Dikey/yatay kaydırmaya izin ver ama pinch-zoom engelle */
+        }
+
+        .board-container {
+            background: #d9c48b;
+            background-image: radial-gradient(circle at 25% 40%, rgba(200,170,100,0.3) 2%, transparent 2.5%);
+            background-size: 30px 30px;
+            border-radius: 32px;
+            padding: 16px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4), inset 0 1px 4px rgba(255,245,180,0.8);
+            position: relative;
+            width: 100%;
+            max-width: 750px;
+        }
+
+        .corner-actions {
+            position: absolute;
+            top: 12px;
+            right: 16px;
+            display: flex;
+            gap: 8px;
+            z-index: 10;
+        }
+
+        .corner-btn {
+            background: #2c5e3a;
+            border: none;
+            color: white;
+            font-weight: bold;
+            padding: 8px 14px;
+            border-radius: 40px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            font-family: inherit;
+            box-shadow: 0 3px 0 #1a3a24;
+            transition: 0.07s linear;
+            backdrop-filter: blur(2px);
+            min-height: 40px;
+            touch-action: manipulation;
+        }
+
+        .corner-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #1a3a24;
+        }
+
+        .undo-btn {
+            background: #9b4b2c;
+            box-shadow: 0 3px 0 #5e2c16;
+        }
+
+        .canvas-wrapper {
+            background: #fdf8e7;
+            border-radius: 24px;
+            padding: 8px;
+            box-shadow: inset 0 0 0 2px #fff3cf, 0 6px 14px rgba(0,0,0,0.2);
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            cursor: crosshair;
+            background: #fffef7;
+            width: 100%;
+            height: auto;
+            touch-action: none; /* Canvas içinde dokunma olaylarını yakala */
+        }
+
+        .toolbar {
+            margin-top: 16px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            align-items: center;
+        }
+
+        button {
+            background: #2c5e3a;
+            border: none;
+            color: white;
+            font-weight: bold;
+            padding: 10px 16px;
+            border-radius: 40px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            font-family: inherit;
+            box-shadow: 0 3px 0 #1a3a24;
+            transition: 0.07s linear;
+            touch-action: manipulation;
+            min-height: 44px;
+        }
+
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #1a3a24;
+        }
+
+        .info-panel {
+            margin-top: 16px;
+            background: #2e241f;
+            border-radius: 24px;
+            padding: 10px 14px;
+            color: #ffefcf;
+            text-align: center;
+        }
+
+        .shape-name {
+            font-size: 1.3rem;
+            font-weight: bold;
+            background: #ffcd7e;
+            display: inline-block;
+            padding: 4px 18px;
+            border-radius: 40px;
+            color: #2d3e1a;
+            margin-bottom: 8px;
+        }
+
+        .traits {
+            font-size: 0.8rem;
+            background: #4a3928;
+            padding: 8px;
+            border-radius: 28px;
+            margin-top: 5px;
+            line-height: 1.45;
+        }
+
+        .selected-info {
+            background: #1f3d2c;
+            border-radius: 28px;
+            padding: 5px 10px;
+            font-size: 0.75rem;
+            margin-top: 8px;
+        }
+
+        .legend {
+            font-size: 0.65rem;
+            margin-top: 8px;
+            color: #ffda99;
+            line-height: 1.3;
+        }
+
+        @media (max-width: 550px) {
+            .board-container {
+                padding: 12px;
+            }
+            .toolbar button {
+                padding: 8px 12px;
+                font-size: 0.75rem;
+            }
+            .corner-actions {
+                top: 8px;
+                right: 12px;
+            }
+            .corner-btn {
+                padding: 6px 10px;
+                font-size: 0.7rem;
+                min-height: 36px;
+            }
+            .shape-name {
+                font-size: 1.1rem;
+                padding: 3px 14px;
+            }
+            .traits {
+                font-size: 0.7rem;
+            }
+            .legend {
+                font-size: 0.6rem;
+            }
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="board-container">
+        <div class="corner-actions">
+            <button id="undoCornerBtn" class="corner-btn undo-btn" title="Son işlemi geri al">↩️ Geri Al</button>
+            <button id="clearCornerBtn" class="corner-btn">🧹 Temizle</button>
+        </div>
+
+        <div class="canvas-wrapper">
+            <canvas id="geometryCanvas" width="700" height="500" style="width:100%; height:auto; max-width:700px; aspect-ratio:700/500"></canvas>
+        </div>
+
+        <div class="toolbar">
+            <button id="clearPointsBtn">🧹 Tüm Noktaları Temizle</button>
+            <button id="demoQuadBtn">✨ Örnek Dikdörtgen</button>
+            <button id="demoDeltoidBtn">🪁 Örnek Deltoid</button>
+            <button id="demoYamukBtn">📐 Örnek Yamuk</button>
+            <button id="deleteLastBtn">↩️ Son Noktayı Sil</button>
+        </div>
+
+        <div class="info-panel" id="infoPanel">
+            <div class="shape-name" id="shapeName">⚡ Şekil Yok</div>
+            <div class="traits" id="traitsArea">📍 Noktalara tıkla → çizgiler otomatik oluşur.<br>📌 6 özellik ile dörtgenleri tanı!</div>
+            <div class="selected-info" id="selectedInfo">👆 Seçili nokta: Yok</div>
+            <div class="legend">📐 Özellikler: 1️⃣4 kenar | 2️⃣Paralellik (←→) | 3️⃣Tüm açılar 90° (□) | 4️⃣Karşılıklı kenar eşit | 5️⃣Tüm kenar eşit | 6️⃣Komşu kenar çifti eşit</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        const canvas = document.getElementById('geometryCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const W = 700, H = 500;
+        canvas.width = W;
+        canvas.height = H;
+        
+        let points = [];
+        let selectedPointIndex = -1;
+        let dragActive = false;
+        const GRID = 30;
+        
+        // ---------- GERİ AL SİSTEMİ ----------
+        let historyStack = [];
+        let isUndoing = false;
+        
+        function saveToHistory() {
+            if (isUndoing) return;
+            const snapshot = points.map(p => ({ x: p.x, y: p.y }));
+            historyStack.push(snapshot);
+            if (historyStack.length > 50) historyStack.shift();
+        }
+        
+        function undoLastAction() {
+            if (historyStack.length === 0) return false;
+            isUndoing = true;
+            const previousState = historyStack.pop();
+            points = previousState.map(p => ({ x: p.x, y: p.y }));
+            selectedPointIndex = -1;
+            dragActive = false;
+            drawBoard();
+            analyzeShape();
+            isUndoing = false;
+            return true;
+        }
+        
+        function snapToGrid(px, py) {
+            let gx = Math.round(px / GRID) * GRID;
+            let gy = Math.round(py / GRID) * GRID;
+            gx = Math.min(Math.max(gx, GRID), W - GRID);
+            gy = Math.min(Math.max(gy, GRID), H - GRID);
+            return { x: gx, y: gy };
+        }
+        
+        function addPoint(px, py) {
+            let {x, y} = snapToGrid(px, py);
+            for (let i = 0; i < points.length; i++) {
+                if (Math.abs(points[i].x - x) < 5 && Math.abs(points[i].y - y) < 5) return false;
+            }
+            points.push({x, y});
+            return true;
+        }
+        
+        function addPointWithHistory(px, py) {
+            saveToHistory();
+            const added = addPoint(px, py);
+            if (added) {
+                drawBoard();
+                analyzeShape();
+            } else {
+                historyStack.pop();
+            }
+            return added;
+        }
+        
+        function distance(a,b) {
+            return Math.hypot(a.x - b.x, a.y - b.y);
+        }
+
+        // --- SEMBOL ÇİZİM FONKSİYONLARI ---
+        function drawRightAngleMarker(corner, prev, next, size) {
+            size = size || 12;
+            let v1 = {x: prev.x - corner.x, y: prev.y - corner.y};
+            let v2 = {x: next.x - corner.x, y: next.y - corner.y};
+            let l1 = Math.hypot(v1.x, v1.y);
+            let l2 = Math.hypot(v2.x, v2.y);
+            if (l1 === 0 || l2 === 0) return;
+            v1 = {x: v1.x/l1*size, y: v1.y/l1*size};
+            v2 = {x: v2.x/l2*size, y: v2.y/l2*size};
+            let p1 = {x: corner.x + v1.x, y: corner.y + v1.y};
+            let p2 = {x: corner.x + v2.x, y: corner.y + v2.y};
+            let p3 = {x: corner.x + v1.x + v2.x, y: corner.y + v1.y + v2.y};
+            ctx.save();
+            ctx.strokeStyle = "#1a6bcc";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawParallelMarker(a, b, count) {
+            let mx = (a.x + b.x) / 2;
+            let my = (a.y + b.y) / 2;
+            let dx = b.x - a.x, dy = b.y - a.y;
+            let len = Math.hypot(dx, dy);
+            if (len === 0) return;
+            let ux = dx/len, uy = dy/len;
+            let sz = 7;
+            let gap = 5;
+            let offsets = count === 2 ? [-gap/2, gap/2] : [0];
+            ctx.save();
+            ctx.strokeStyle = "#c05c00";
+            ctx.lineWidth = 2;
+            ctx.lineCap = "round";
+            offsets.forEach(function(off) {
+                let cx = mx + uy * off;
+                let cy = my - ux * off;
+                ctx.beginPath();
+                ctx.moveTo(cx - ux*sz, cy - uy*sz);
+                ctx.lineTo(cx + ux*sz, cy + uy*sz);
+                ctx.stroke();
+                let nx = -uy, ny = ux;
+                ctx.beginPath();
+                ctx.moveTo(cx + ux*sz, cy + uy*sz);
+                ctx.lineTo(cx + ux*sz - ux*4 + nx*4, cy + uy*sz - uy*4 + ny*4);
+                ctx.moveTo(cx + ux*sz, cy + uy*sz);
+                ctx.lineTo(cx + ux*sz - ux*4 - nx*4, cy + uy*sz - uy*4 - ny*4);
+                ctx.stroke();
+            });
+            ctx.restore();
+        }
+
+        function drawEqualMarker(a, b, count) {
+            let mx = (a.x + b.x) / 2;
+            let my = (a.y + b.y) / 2;
+            let dx = b.x - a.x, dy = b.y - a.y;
+            let len = Math.hypot(dx, dy);
+            if (len === 0) return;
+            let ux = dx/len, uy = dy/len;
+            let nx = -uy, ny = ux;
+            let tickLen = 7;
+            let gap = 5;
+            let offsets = count === 1 ? [0] : (count === 2 ? [-gap/2, gap/2] : [-gap, 0, gap]);
+            ctx.save();
+            ctx.strokeStyle = "#207a3a";
+            ctx.lineWidth = 2.2;
+            ctx.lineCap = "round";
+            offsets.forEach(function(off) {
+                let cx = mx + ux * off;
+                let cy = my + uy * off;
+                ctx.beginPath();
+                ctx.moveTo(cx + nx*tickLen, cy + ny*tickLen);
+                ctx.lineTo(cx - nx*tickLen, cy - ny*tickLen);
+                ctx.stroke();
+            });
+            ctx.restore();
+        }
+
+        function drawShapeMarkers() {
+            if (points.length !== 4) return;
+            let p = points;
+            let d01 = distance(p[0], p[1]);
+            let d12 = distance(p[1], p[2]);
+            let d23 = distance(p[2], p[3]);
+            let d30 = distance(p[3], p[0]);
+            const eps = 0.1;
+            let opp1eq = Math.abs(d01 - d23) < eps;
+            let opp2eq = Math.abs(d12 - d30) < eps;
+            let allEq  = Math.abs(d01 - d12) < eps && Math.abs(d12 - d23) < eps && Math.abs(d23 - d30) < eps;
+            let adj1eq = Math.abs(d01 - d30) < eps && Math.abs(d12 - d23) < eps;
+            let adj2eq = Math.abs(d01 - d12) < eps && Math.abs(d23 - d30) < eps;
+
+            function slope(a,b) {
+                if (Math.abs(b.x - a.x) < 0.01) return Infinity;
+                return (b.y - a.y) / (b.x - a.x);
+            }
+            function slopesParallel2(s1, s2) {
+                if (s1 === Infinity && s2 === Infinity) return true;
+                if (!isFinite(s1) || !isFinite(s2)) return false;
+                return Math.abs(s1 - s2) < 0.001;
+            }
+            let par1 = slopesParallel2(slope(p[0],p[1]), slope(p[2],p[3]));
+            let par2 = slopesParallel2(slope(p[1],p[2]), slope(p[3],p[0]));
+
+            function isRight(corner, prev, next) {
+                let v1 = {x: prev.x-corner.x, y: prev.y-corner.y};
+                let v2 = {x: next.x-corner.x, y: next.y-corner.y};
+                let l1 = Math.hypot(v1.x,v1.y), l2 = Math.hypot(v2.x,v2.y);
+                if (!l1 || !l2) return false;
+                return Math.abs((v1.x*v2.x + v1.y*v2.y)/(l1*l2)) < 1e-10;
+            }
+            let right0 = isRight(p[0], p[3], p[1]);
+            let right1 = isRight(p[1], p[0], p[2]);
+            let right2 = isRight(p[2], p[1], p[3]);
+            let right3 = isRight(p[3], p[2], p[0]);
+
+            if (right0) drawRightAngleMarker(p[0], p[3], p[1]);
+            if (right1) drawRightAngleMarker(p[1], p[0], p[2]);
+            if (right2) drawRightAngleMarker(p[2], p[1], p[3]);
+            if (right3) drawRightAngleMarker(p[3], p[2], p[0]);
+
+            if (par1) {
+                drawParallelMarker(p[0], p[1], 1);
+                drawParallelMarker(p[2], p[3], 1);
+            }
+            if (par2) {
+                drawParallelMarker(p[1], p[2], 2);
+                drawParallelMarker(p[3], p[0], 2);
+            }
+
+            if (allEq) {
+                drawEqualMarker(p[0], p[1], 3);
+                drawEqualMarker(p[1], p[2], 3);
+                drawEqualMarker(p[2], p[3], 3);
+                drawEqualMarker(p[3], p[0], 3);
+            } else if (adj1eq) {
+                drawEqualMarker(p[0], p[1], 1);
+                drawEqualMarker(p[3], p[0], 1);
+                drawEqualMarker(p[1], p[2], 2);
+                drawEqualMarker(p[2], p[3], 2);
+            } else if (adj2eq) {
+                drawEqualMarker(p[0], p[1], 1);
+                drawEqualMarker(p[1], p[2], 1);
+                drawEqualMarker(p[2], p[3], 2);
+                drawEqualMarker(p[3], p[0], 2);
+            } else {
+                if (opp1eq) {
+                    drawEqualMarker(p[0], p[1], 1);
+                    drawEqualMarker(p[2], p[3], 1);
+                }
+                if (opp2eq) {
+                    drawEqualMarker(p[1], p[2], 2);
+                    drawEqualMarker(p[3], p[0], 2);
+                }
+            }
+        }
+        
+        function drawBoard() {
+            ctx.clearRect(0, 0, W, H);
+            ctx.strokeStyle = "#cdba7a";
+            ctx.lineWidth = 1;
+            for (let x = GRID; x < W; x += GRID) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, H);
+                ctx.stroke();
+            }
+            for (let y = GRID; y < H; y += GRID) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(W, y);
+                ctx.stroke();
+            }
+            
+            if (points.length >= 2) {
+                ctx.strokeStyle = "#2c5e3a";
+                ctx.lineWidth = 4;
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                for (let i = 0; i < points.length - 1; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(points[i].x, points[i].y);
+                    ctx.lineTo(points[i+1].x, points[i+1].y);
+                    ctx.stroke();
+                }
+                if(points.length >= 3) {
+                    ctx.beginPath();
+                    ctx.moveTo(points[points.length-1].x, points[points.length-1].y);
+                    ctx.lineTo(points[0].x, points[0].y);
+                    ctx.stroke();
+                }
+            }
+            
+            drawShapeMarkers();
+
+            for (let i = 0; i < points.length; i++) {
+                ctx.beginPath();
+                ctx.arc(points[i].x, points[i].y, 8, 0, 2*Math.PI);
+                ctx.fillStyle = "#c97e2c";
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(points[i].x, points[i].y, 4, 0, 2*Math.PI);
+                ctx.fillStyle = "#f7c56e";
+                ctx.fill();
+                ctx.fillStyle = "#2d2b1f";
+                ctx.font = "bold 14px 'Segoe UI'";
+                ctx.fillText(i+1, points[i].x-6, points[i].y-8);
+            }
+            
+            if (selectedPointIndex !== -1 && points[selectedPointIndex]) {
+                ctx.beginPath();
+                ctx.arc(points[selectedPointIndex].x, points[selectedPointIndex].y, 14, 0, 2*Math.PI);
+                ctx.strokeStyle = "#ffaa33";
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+        }
+        
+        // --- AÇI ve ANALİZ FONKSİYONLARI ---
+        function angleAtPoint(a,b,c) {
+            let v1 = {x: b.x - a.x, y: b.y - a.y};
+            let v2 = {x: c.x - a.x, y: c.y - a.y};
+            let dot = v1.x*v2.x + v1.y*v2.y;
+            let len1 = Math.hypot(v1.x, v1.y);
+            let len2 = Math.hypot(v2.x, v2.y);
+            if (len1 === 0 || len2 === 0) return 0;
+            let rad = Math.acos(Math.min(1, Math.max(-1, dot/(len1*len2))));
+            return rad * 180 / Math.PI;
+        }
+        
+        function isExactRightAngle(angle) {
+            return Math.abs(angle - 90) < 0.0001;
+        }
+        
+        function isRightAngleBetweenEdges(edge1Vec, edge2Vec) {
+            let dot = edge1Vec.x * edge2Vec.x + edge1Vec.y * edge2Vec.y;
+            let len1 = Math.hypot(edge1Vec.x, edge1Vec.y);
+            let len2 = Math.hypot(edge2Vec.x, edge2Vec.y);
+            if (len1 === 0 || len2 === 0) return false;
+            let cosAngle = dot / (len1 * len2);
+            return Math.abs(cosAngle) < 1e-10;
+        }
+        
+        function analyzeShape() {
+            if (points.length < 3) {
+                document.getElementById('shapeName').innerHTML = "📐 Şekil Yok / Az Nokta";
+                document.getElementById('traitsArea').innerHTML = "📍 En az 3 nokta ile bir şekil oluşur. 4 noktada dörtgen analizi yapılır.";
+                return;
+            }
+            if (points.length === 3) {
+                document.getElementById('shapeName').innerHTML = "🔺 ÜÇGEN";
+                document.getElementById('traitsArea').innerHTML = "✅ 3 kenar, kapalı şekil. Dörtgen değil.";
+                return;
+            }
+            if (points.length === 4) {
+                let p = points;
+                let d01 = distance(p[0], p[1]);
+                let d12 = distance(p[1], p[2]);
+                let d23 = distance(p[2], p[3]);
+                let d30 = distance(p[3], p[0]);
+                const eps = 0.1;
+                let oppositeEqual1 = Math.abs(d01 - d23) < eps;
+                let oppositeEqual2 = Math.abs(d12 - d30) < eps;
+                let bothOppositeEqual = oppositeEqual1 && oppositeEqual2;
+                let allSidesEqual = Math.abs(d01 - d12) < eps && Math.abs(d12 - d23) < eps && Math.abs(d23 - d30) < eps;
+                let deltoidCondition1 = (Math.abs(d01 - d30) < eps && Math.abs(d12 - d23) < eps);
+                let deltoidCondition2 = (Math.abs(d01 - d12) < eps && Math.abs(d23 - d30) < eps);
+                let hasAdjacentEqual = (deltoidCondition1 || deltoidCondition2);
+                
+                function slope(p1,p2) {
+                    if (Math.abs(p2.x - p1.x) < 0.01) return Infinity;
+                    return (p2.y - p1.y) / (p2.x - p1.x);
+                }
+                function slopesParallel(s1, s2) {
+                    if (s1 === Infinity && s2 === Infinity) return true;
+                    if (!isFinite(s1) || !isFinite(s2)) return false;
+                    return Math.abs(s1 - s2) < 0.001;
+                }
+                let parallel1 = slopesParallel(slope(p[0],p[1]), slope(p[2],p[3]));
+                let parallel2 = slopesParallel(slope(p[1],p[2]), slope(p[3],p[0]));
+                let hasParallelPair = parallel1 || parallel2;
+                
+                let angle0 = angleAtPoint(p[0], p[1], p[3]);
+                let angle1 = angleAtPoint(p[1], p[2], p[0]);
+                let angle2 = angleAtPoint(p[2], p[3], p[1]);
+                let angle3 = angleAtPoint(p[3], p[0], p[2]);
+                let edges = [
+                    {x: p[1].x - p[0].x, y: p[1].y - p[0].y},
+                    {x: p[2].x - p[1].x, y: p[2].y - p[1].y},
+                    {x: p[3].x - p[2].x, y: p[3].y - p[2].y},
+                    {x: p[0].x - p[3].x, y: p[0].y - p[3].y}
+                ];
+                let rightAngleChecks = [
+                    isRightAngleBetweenEdges(edges[3], edges[0]),
+                    isRightAngleBetweenEdges(edges[0], edges[1]),
+                    isRightAngleBetweenEdges(edges[1], edges[2]),
+                    isRightAngleBetweenEdges(edges[2], edges[3])
+                ];
+                let allAnglesExact = isExactRightAngle(angle0) && isExactRightAngle(angle1) && 
+                                     isExactRightAngle(angle2) && isExactRightAngle(angle3) &&
+                                     rightAngleChecks[0] && rightAngleChecks[1] && rightAngleChecks[2] && rightAngleChecks[3];
+                
+                let traitsList = [];
+                traitsList.push("1️⃣ 4 kenarlı kapalı şekil ✓");
+                traitsList.push(hasParallelPair ? "2️⃣ En az bir çift karşılıklı kenar paralel ✓" : "2️⃣ En az bir çift karşılıklı kenar paralel ✗");
+                let angleInfo = ` (${angle0.toFixed(1)}°,${angle1.toFixed(1)}°,${angle2.toFixed(1)}°,${angle3.toFixed(1)}°)`;
+                traitsList.push(allAnglesExact ? `3️⃣ Tüm iç açıları 90° ✓${angleInfo}` : `3️⃣ Tüm iç açıları 90° ✗${angleInfo} — Tam 90° gerekli!`);
+                traitsList.push(bothOppositeEqual ? "4️⃣ Karşılıklı kenarlar eşit ✓" : "4️⃣ Karşılıklı kenarlar eşit ✗");
+                traitsList.push(allSidesEqual ? "5️⃣ Tüm kenarlar eşit ✓" : "5️⃣ Tüm kenarlar eşit ✗");
+                traitsList.push(hasAdjacentEqual ? "6️⃣ İki çift komşu kenar eşit ✓" : "6️⃣ İki çift komşu kenar eşit ✗");
+                
+                let shapeType = "DÖRTGEN";
+                let extra = "";
+                if(allSidesEqual && allAnglesExact) { shapeType = "KARE ⬛"; extra = "⭐ Tüm kenarlar eşit, tüm açılar tam 90°!"; }
+                else if(allAnglesExact && bothOppositeEqual && !allSidesEqual) { shapeType = "DİKDÖRTGEN 🧱"; extra = "📐 Tüm iç açıları tam 90°, karşılıklı kenarlar eşit."; }
+                else if(allSidesEqual && hasParallelPair && !allAnglesExact) { shapeType = "EŞKENAR DÖRTGEN 💎"; extra = "🔷 Tüm kenarlar eşit, karşılıklı kenarlar paralel."; }
+                else if(hasAdjacentEqual && !bothOppositeEqual) { shapeType = "DELTOID 🪁"; extra = "🪁 İki çift komşu kenar birbirine eşit."; }
+                else if(bothOppositeEqual && hasParallelPair) { shapeType = "PARALELKENAR 🔲"; extra = "↗️ Karşılıklı kenarlar eşit ve paralel."; }
+                else if(hasParallelPair) { shapeType = "YAMUK 📐"; extra = "📏 En az bir çift paralel kenar mevcut."; }
+                else { shapeType = "DÖRTGEN (genel)"; extra = "🔹 Dört kenarlı fakat özel koşullar sağlanmıyor."; }
+                
+                document.getElementById('shapeName').innerHTML = `📐 ${shapeType}`;
+                document.getElementById('traitsArea').innerHTML = traitsList.join("<br>") + "<br><span style='font-size:0.75rem; color:#ffd966;'>✨ " + extra + "</span>";
+                return;
+            }
+            if(points.length > 4) {
+                document.getElementById('shapeName').innerHTML = `🔷 ÇOKGEN (${points.length} kenar)`;
+                document.getElementById('traitsArea').innerHTML = `📌 ${points.length} nokta ile bir çokgen oluşturdun. Dörtgen için tam 4 nokta olmalı.`;
+            }
+        }
+        
+        // --- DOKUNMA ve FARE OLAYLARI (Mobil Uyumlu) ---
+        function getCanvasCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            let clientX, clientY;
+            if (e.touches) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+            let x = (clientX - rect.left) * scaleX;
+            let y = (clientY - rect.top) * scaleY;
+            x = Math.min(Math.max(x, 0), W);
+            y = Math.min(Math.max(y, 0), H);
+            return { x, y };
+        }
+        
+        function handleCanvasStart(e) {
+            e.preventDefault();
+            const {x, y} = getCanvasCoords(e);
+            let bestIdx = -1;
+            let minDist = 15;
+            for (let i = 0; i < points.length; i++) {
+                let d = Math.hypot(points[i].x - x, points[i].y - y);
+                if (d < minDist) {
+                    minDist = d;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx !== -1) {
+                selectedPointIndex = bestIdx;
+                dragActive = true;
+                saveToHistory();
+                drawBoard();
+                document.getElementById('selectedInfo').innerHTML = `🔘 Seçili nokta: ${bestIdx+1} (sürükleyip taşıyabilirsin)`;
+            } else {
+                selectedPointIndex = -1;
+                document.getElementById('selectedInfo').innerHTML = `👆 Seçili nokta: Yok`;
+                drawBoard();
+                addPointWithHistory(x, y);
+            }
+        }
+        
+        function handleCanvasMove(e) {
+            if (dragActive && selectedPointIndex !== -1 && points[selectedPointIndex]) {
+                e.preventDefault();
+                const {x, y} = getCanvasCoords(e);
+                let snapped = snapToGrid(x, y);
+                points[selectedPointIndex] = { x: snapped.x, y: snapped.y };
+                drawBoard();
+                analyzeShape();
+            }
+        }
+        
+        function handleCanvasEnd(e) {
+            if (dragActive) {
+                dragActive = false;
+                selectedPointIndex = -1;
+                document.getElementById('selectedInfo').innerHTML = `👆 Seçili nokta: Yok`;
+                drawBoard();
+            }
+        }
+        
+        // Fare olayları
+        function onMouseDown(e) {
+            e.preventDefault();
+            const {x, y} = getCanvasCoords(e);
+            let bestIdx = -1;
+            let minDist = 15;
+            for (let i = 0; i < points.length; i++) {
+                let d = Math.hypot(points[i].x - x, points[i].y - y);
+                if (d < minDist) {
+                    minDist = d;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx !== -1) {
+                selectedPointIndex = bestIdx;
+                dragActive = true;
+                saveToHistory();
+                drawBoard();
+                document.getElementById('selectedInfo').innerHTML = `🔘 Seçili nokta: ${bestIdx+1} (sürükleyip taşıyabilirsin)`;
+            } else {
+                selectedPointIndex = -1;
+                document.getElementById('selectedInfo').innerHTML = `👆 Seçili nokta: Yok`;
+                drawBoard();
+                addPointWithHistory(x, y);
+            }
+        }
+        
+        function onMouseMove(e) {
+            if (dragActive && selectedPointIndex !== -1 && points[selectedPointIndex]) {
+                const {x, y} = getCanvasCoords(e);
+                let snapped = snapToGrid(x, y);
+                points[selectedPointIndex] = { x: snapped.x, y: snapped.y };
+                drawBoard();
+                analyzeShape();
+            }
+        }
+        
+        function onMouseUp(e) {
+            if (dragActive) {
+                dragActive = false;
+                selectedPointIndex = -1;
+                document.getElementById('selectedInfo').innerHTML = `👆 Seçili nokta: Yok`;
+                drawBoard();
+            }
+        }
+        
+        // Buton işlemleri
+        function handleClear() {
+            if (points.length === 0) return;
+            saveToHistory();
+            points = [];
+            drawBoard();
+            analyzeShape();
+        }
+        function handleDeleteLast() {
+            if (points.length === 0) return;
+            saveToHistory();
+            points.pop();
+            drawBoard();
+            analyzeShape();
+        }
+        function handleDemoRect() {
+            saveToHistory();
+            points = [{x:180,y:120},{x:180,y:360},{x:480,y:360},{x:480,y:120}];
+            drawBoard();
+            analyzeShape();
+        }
+        function handleDemoDeltoid() {
+            saveToHistory();
+            points = [{x:350,y:90},{x:470,y:210},{x:350,y:380},{x:230,y:210}];
+            drawBoard();
+            analyzeShape();
+        }
+        function handleDemoYamuk() {
+            saveToHistory();
+            points = [{x:180,y:120},{x:520,y:120},{x:430,y:350},{x:270,y:350}];
+            drawBoard();
+            analyzeShape();
+        }
+        function handleUndo() {
+            undoLastAction();
+            selectedPointIndex = -1;
+            dragActive = false;
+            drawBoard();
+            analyzeShape();
+            const undoBtnElem = document.getElementById('undoCornerBtn');
+            if (undoBtnElem) {
+                undoBtnElem.style.transform = 'scale(0.97)';
+                setTimeout(() => { if(undoBtnElem) undoBtnElem.style.transform = ''; }, 120);
+            }
+        }
+        
+        // Event listeners (hem mobil hem masaüstü)
+        canvas.addEventListener('touchstart', handleCanvasStart, { passive: false });
+        canvas.addEventListener('touchmove', handleCanvasMove, { passive: false });
+        canvas.addEventListener('touchend', handleCanvasEnd);
+        canvas.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+        
+        document.getElementById('clearPointsBtn').addEventListener('click', handleClear);
+        document.getElementById('clearCornerBtn').addEventListener('click', handleClear);
+        document.getElementById('demoQuadBtn').addEventListener('click', handleDemoRect);
+        document.getElementById('demoDeltoidBtn').addEventListener('click', handleDemoDeltoid);
+        document.getElementById('demoYamukBtn').addEventListener('click', handleDemoYamuk);
+        document.getElementById('deleteLastBtn').addEventListener('click', handleDeleteLast);
+        document.getElementById('undoCornerBtn').addEventListener('click', handleUndo);
+        
+        saveToHistory();
+        drawBoard();
+        analyzeShape();
+    })();
+</script>
+</body>
+</html>
